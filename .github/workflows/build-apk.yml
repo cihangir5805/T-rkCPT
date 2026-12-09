@@ -1,36 +1,46 @@
 
 name: Build TurkCPT Android APK
 
-on: [push, workflow_dispatch]
+"on":
+  push:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   build:
+    name: Build Android APK
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Set up Java
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
 
-      - name: Prepare app
+      - name: Prepare web files
         run: |
           mkdir -p www
-          cp index.html manifest.webmanifest sw.js istanbul-turk-bayragi.webp www/
-          cp -R icons www/icons
+          cp index.html www/
+          cp manifest.webmanifest www/
+          cp sw.js www/
+          cp istanbul-turk-bayragi.webp www/
+          mkdir -p www/icons
+          cp icons/icon-192.png www/icons/
+          cp icons/icon-512.png www/icons/
 
+      - name: Create package.json
+        run: |
           cat > package.json <<'EOF'
           {
             "name": "turkcpt-android",
@@ -46,6 +56,8 @@ jobs:
           }
           EOF
 
+      - name: Create Capacitor config
+        run: |
           cat > capacitor.config.json <<'EOF'
           {
             "appId": "com.turkcpt.app",
@@ -54,13 +66,13 @@ jobs:
           }
           EOF
 
-      - name: Install Capacitor
+      - name: Install dependencies
         run: npm install
 
-      - name: Create Android project
+      - name: Add Android platform
         run: npx cap add android
 
-      - name: Sync app
+      - name: Sync Android project
         run: npx cap sync android
 
       - name: Build APK
