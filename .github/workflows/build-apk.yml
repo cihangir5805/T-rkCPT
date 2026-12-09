@@ -1,17 +1,11 @@
 
-name: Build TürkCPT Android APK
+name: Build TurkCPT Android APK
 
-on:
+"on":
   workflow_dispatch:
   push:
-    branches: [main]
-    paths:
-      - 'index.html'
-      - 'manifest.webmanifest'
-      - 'sw.js'
-      - 'icons/**'
-      - 'istanbul-turk-bayragi.webp'
-      - '.github/workflows/build-apk.yml'
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -19,6 +13,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -39,6 +34,7 @@ jobs:
           mkdir -p www
           cp index.html manifest.webmanifest sw.js istanbul-turk-bayragi.webp www/
           cp -R icons www/icons
+
           cat > package.json <<'EOF'
           {
             "name": "turkcpt-android",
@@ -53,6 +49,7 @@ jobs:
             }
           }
           EOF
+
           cat > capacitor.config.json <<'EOF'
           {
             "appId": "com.turkcpt.app",
@@ -79,8 +76,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: turkcpt-apk
+          name: TurkCPT-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
-
