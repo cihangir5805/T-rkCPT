@@ -1,7 +1,7 @@
 
 name: Build TurkCPT Android APK
 
-"on":
+on:
   workflow_dispatch:
   push:
     branches:
