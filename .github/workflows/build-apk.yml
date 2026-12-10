@@ -1,8 +1,6 @@
 name: Build TurkCPT Android APK
 
-"on":
-  push:
-  workflow_dispatch:
+on: [push, workflow_dispatch]
 
 permissions:
   contents: read
@@ -11,7 +9,7 @@ jobs:
   build:
     name: Build Android APK
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 40
 
     steps:
       - name: Checkout repository
@@ -99,11 +97,21 @@ jobs:
       - name: Sync Android
         run: npx cap sync android
 
-      - name: Build APK
+      - name: Build APK with retry
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          for attempt in 1 2 3 4; do
+            echo "APK build attempt $attempt"
+            if ./gradlew assembleDebug --no-daemon --max-workers=2; then
+              break
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "APK build failed after 4 attempts."
+              exit 1
+            fi
+            sleep $((attempt * 20))
+          done
           test -s app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload APK
