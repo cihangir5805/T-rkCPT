@@ -1,4 +1,4 @@
-name: Build TurkCPT Android APK
+name: Build Nexa AI Android APK
 
 on: [push, workflow_dispatch]
 
@@ -32,20 +32,19 @@ jobs:
           test -f manifest.webmanifest
           test -f sw.js
           test -f istanbul-turk-bayragi.webp
-          test -f icons/icon-192.png
-          test -f icons/icon-512.png
+          test -f icons/nexa-ai.svg
 
       - name: Prepare web files
         run: |
           mkdir -p www/icons assets
           cp index.html manifest.webmanifest sw.js istanbul-turk-bayragi.webp www/
-          cp icons/icon-192.png icons/icon-512.png www/icons/
+          cp icons/nexa-ai.svg www/icons/nexa-ai.svg
 
       - name: Create package.json
         run: |
           cat > package.json <<'EOF'
           {
-            "name": "turkcpt-android",
+            "name": "nexa-ai-android",
             "version": "1.0.0",
             "private": true,
             "dependencies": {
@@ -66,7 +65,7 @@ jobs:
           cat > capacitor.config.json <<'EOF'
           {
             "appId": "com.turkcpt.app",
-            "appName": "TürkCPT",
+            "appName": "Nexa AI",
             "webDir": "www"
           }
           EOF
@@ -79,7 +78,7 @@ jobs:
           node --input-type=module <<'EOF'
           import sharp from 'sharp';
 
-          await sharp('icons/icon-512.png')
+          await sharp('icons/nexa-ai.svg')
             .resize(1024, 1024, {
               fit: 'contain',
               background: '#090909'
@@ -130,7 +129,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v6
         with:
-          name: TurkCPT-APK
+          name: Nexa AI-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
