@@ -94,6 +94,19 @@ jobs:
       - name: Generate Android icons
         run: npx capacitor-assets generate --android
 
+      - name: Configure Maven Central mirror
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/settings.gradle")
+          s = p.read_text()
+          mirror = 'maven { url "https://maven-central.storage-download.googleapis.com/maven2" }\n            mavenCentral()'
+          if "maven-central.storage-download.googleapis.com" not in s:
+              s = s.replace("mavenCentral()", mirror)
+          p.write_text(s)
+          print("Configured Google-hosted Maven Central mirror with Maven Central fallback.")
+          PY
+
       - name: Sync Android
         run: npx cap sync android
 
@@ -101,16 +114,16 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          for attempt in 1 2 3 4; do
+          for attempt in 1 2 3 4 5; do
             echo "APK build attempt $attempt"
-            if ./gradlew assembleDebug --no-daemon --max-workers=2; then
+            if ./gradlew assembleDebug --no-daemon --max-workers=2 --refresh-dependencies; then
               break
             fi
-            if [ "$attempt" -eq 4 ]; then
-              echo "APK build failed after 4 attempts."
+            if [ "$attempt" -eq 5 ]; then
+              echo "APK build failed after 5 attempts."
               exit 1
             fi
-            sleep $((attempt * 20))
+            sleep $((attempt * 30))
           done
           test -s app/build/outputs/apk/debug/app-debug.apk
 
