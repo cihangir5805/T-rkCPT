@@ -31,13 +31,12 @@ jobs:
           test -f index.html
           test -f manifest.webmanifest
           test -f sw.js
-          test -f istanbul-turk-bayragi.webp
           test -f icons/nexa-ai.svg
 
       - name: Prepare web files
         run: |
           mkdir -p www/icons assets
-          cp index.html manifest.webmanifest sw.js istanbul-turk-bayragi.webp www/
+          cp index.html manifest.webmanifest sw.js www/
           cp icons/nexa-ai.svg www/icons/nexa-ai.svg
 
       - name: Create package.json
