@@ -1,10 +1,9 @@
-const CACHE_NAME = "turkcpt-github-pages-v2";
+const CACHE_NAME = "nexa-ai-github-pages-v3";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
-  "./icons/icon-192.png",
-  "./icons/icon-512.png",
+  "./icons/nexa-ai.svg",
   "./assets/istanbul-turk-bayragi.webp"
 ].map(path => new URL(path, self.location.href).toString());
 
