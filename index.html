@@ -298,6 +298,29 @@ body::before{background-position:center center;background-size:cover;background-
 
 .code-toolbar{display:flex;gap:7px;flex-wrap:wrap}
 .download-code-btn{border-color:#426b82}
+
+/* TürkCPT soft motion */
+:root{--tc-motion:360ms;--tc-ease:cubic-bezier(.22,1,.36,1)}
+html{scroll-behavior:smooth}
+body,.layout,.main,.topbar,.conversation,.composer-wrap,.sidebar,.message,.auth-card,.welcome,.welcome-grid button,.chat-row,.model-pill,.composer,.composer textarea,.send,.new-chat,.plus-menu,.wallpaper-panel,.ext-modal,.ext-card,.ext-item,.ext-conn-modal,.ext-conn-card,.message-actions,.generated-image{transition:opacity var(--tc-motion) var(--tc-ease),transform var(--tc-motion) var(--tc-ease),background-color var(--tc-motion) ease,border-color var(--tc-motion) ease,box-shadow var(--tc-motion) ease}
+#app>.layout,#app>.auth-wrap{animation:tcPageIn 480ms var(--tc-ease) both}
+.message{animation:tcMessageIn 380ms var(--tc-ease) both}
+.welcome{animation:tcWelcomeIn 480ms var(--tc-ease) both}
+.sidebar{transition:transform 380ms var(--tc-ease),opacity 280ms ease}
+button,.ext-item,.welcome-grid button{transition:transform 180ms var(--tc-ease),opacity 180ms ease,background-color 180ms ease,border-color 180ms ease}
+button:active,.ext-item:active,.welcome-grid button:active{transform:scale(.975)}
+.ext-modal,.ext-conn-modal{animation:tcOverlayIn 240ms var(--tc-ease) both}
+.ext-card,.ext-conn-card{animation:tcCardIn 340ms var(--tc-ease) both}
+.typing i{animation:tcTyping 1.05s ease-in-out infinite}
+.typing i:nth-child(2){animation-delay:140ms}.typing i:nth-child(3){animation-delay:280ms}
+@keyframes tcPageIn{from{opacity:0;transform:translateY(8px) scale(.997)}to{opacity:1;transform:none}}
+@keyframes tcMessageIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes tcWelcomeIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes tcOverlayIn{from{opacity:0}to{opacity:1}}
+@keyframes tcCardIn{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes tcTyping{0%,60%,100%{opacity:.35;transform:translateY(0)}30%{opacity:1;transform:translateY(-4px)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
 </style>
 <!-- TürkCPT API uyumluluk paketi: Edge Function v17 sunucuda yayınlandı. -->
   <link rel="manifest" href="./manifest.webmanifest">
@@ -442,8 +465,8 @@ async function callAssistant(payload,live){
     }finally{clearTimeout(timeout);}
   }
   if(!res.body){clearTimeout(timeout);throw new Error("Supabase boş yanıt akışı gönderdi.");}
-  const reader=res.body.getReader(),dec=new TextDecoder(),conv=$("#conversation");let buf="",answer="",sources=[];
-  const paintAnswer=()=>{live.content=answer;const box=document.querySelector("[data-live] .message-content");if(box){box.innerHTML=formatText(answer);if(conv&&conv.scrollHeight-conv.scrollTop-conv.clientHeight<180)conv.scrollTop=conv.scrollHeight;}};
+  const reader=res.body.getReader(),dec=new TextDecoder(),conv=$("#conversation");let buf="",answer="",sources=[],painted=0,typeTimer=0;
+  const paintAnswer=()=>{live.content=answer;const box=document.querySelector("[data-live] .message-content");if(!box||typeTimer)return;const tick=()=>{const nextSpace=answer.indexOf(" ",painted+1);painted=nextSpace<0?answer.length:nextSpace+1;box.innerHTML=formatText(answer.slice(0,painted));if(conv&&conv.scrollHeight-conv.scrollTop-conv.clientHeight<180)conv.scrollTop=conv.scrollHeight;if(painted<answer.length){typeTimer=setTimeout(tick,22);}else{typeTimer=0;}};tick();};
   const consumeBlock=block=>{
     const dataLines=block.split(/\r?\n/).filter(line=>line.startsWith("data:")).map(line=>line.slice(5).trim());
     if(!dataLines.length)return;
@@ -472,6 +495,7 @@ async function callAssistant(payload,live){
     throw err;
   }finally{clearTimeout(timeout);}
   if(!answer.trim())throw new Error("Supabase 200 döndürdü ancak akışta delta/answer/content/text alanı gelmedi. Edge Function yanıt biçimini kontrol et.");
+  while(painted<answer.length){if(!typeTimer)paintAnswer();await new Promise(resolve=>setTimeout(resolve,28));}
   return {answer,sources};
 }
 function friendlyError(err) {
