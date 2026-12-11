@@ -1,10 +1,9 @@
-const CACHE_NAME = "nexa-ai-github-pages-v3";
+const CACHE_NAME = "nexa-ai-github-pages-v4";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
-  "./icons/nexa-ai.svg",
-  "./assets/istanbul-turk-bayragi.webp"
+  "./icons/nexa-ai.svg"
 ].map(path => new URL(path, self.location.href).toString());
 
 self.addEventListener("install", event => {
