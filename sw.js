@@ -1,4 +1,4 @@
-const CACHE_NAME = "nexa-ai-github-pages-v5";
+const CACHE_NAME = "nexa-ai-github-pages-v6";
 const APP_SHELL = [
   "./",
   "./index.html",
