@@ -401,7 +401,7 @@ html,body,#app,.layout,.main,.conversation{min-width:0;max-width:100%;width:100%
 .message.assistant-message{animation:nexaReplyIn .38s cubic-bezier(.2,.75,.25,1) both;transform-origin:top center}
 .message.assistant-message .message-content{animation:nexaTextIn .28s ease-out both}
 @keyframes nexaReplyIn{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
-@keyframes nexaTextIn{from{opacity:.55}to{opacity:1}}
+@keyframes nexaTextIn{from{opacity:.55}to{opacity:1}}\n/* Smooth character-by-character response reveal */\n[data-live] .message-content.streaming::after{content:"";display:inline-block;width:2px;height:1em;margin-left:3px;vertical-align:-.12em;background:currentColor;opacity:.85;animation:nexaCaret .8s steps(2,end) infinite}\n@keyframes nexaCaret{50%{opacity:0}}\n
 .typing{display:inline-flex;align-items:center;gap:5px;padding:8px 0}
 .typing i{width:6px;height:6px;border-radius:50%;animation:nexaTyping 1s ease-in-out infinite}
 .typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
@@ -657,7 +657,7 @@ async function callAssistant(payload,live){
   }
   if(!res.body){clearTimeout(timeout);throw new Error("Supabase boş yanıt akışı gönderdi.");}
   const reader=res.body.getReader(),dec=new TextDecoder(),conv=$("#conversation");let buf="",answer="",sources=[],painted=0,typeTimer=0;
-  const paintAnswer=()=>{live.content=answer;const box=document.querySelector("[data-live] .message-content");if(!box||typeTimer)return;const tick=()=>{const nextSpace=answer.indexOf(" ",painted+1);painted=nextSpace<0?answer.length:nextSpace+1;box.innerHTML=formatText(answer.slice(0,painted));if(conv&&conv.scrollHeight-conv.scrollTop-conv.clientHeight<180)conv.scrollTop=conv.scrollHeight;if(painted<answer.length){typeTimer=setTimeout(tick,22);}else{typeTimer=0;}};tick();};
+  const paintAnswer=()=>{live.content=answer;const box=document.querySelector("[data-live] .message-content");if(!box||typeTimer)return;box.classList.add("streaming");const tick=()=>{const remaining=answer.length-painted;painted=Math.min(answer.length,painted+(remaining>240?3:remaining>80?2:1));box.innerHTML=formatText(answer.slice(0,painted));if(conv&&conv.scrollHeight-conv.scrollTop-conv.clientHeight<180)conv.scrollTop=conv.scrollHeight;if(painted<answer.length){typeTimer=setTimeout(tick,13);}else{typeTimer=0;box.classList.remove("streaming");}};tick();};
   const consumeBlock=block=>{
     const dataLines=block.split(/\r?\n/).filter(line=>line.startsWith("data:")).map(line=>line.slice(5).trim());
     if(!dataLines.length)return;
