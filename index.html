@@ -381,6 +381,44 @@ body[data-theme="light"] .welcome-icon{background:#f1f1f1!important;color:#17171
 body[data-theme="light"] .typing i{background:#333!important}
 body[data-theme="light"] .message-content a{color:#222!important}
 
+
+/* Yanıtlar her ekrana sığsın: mobilde taşma yok, kod blokları kendi içinde kayar */
+*,*::before,*::after{box-sizing:border-box}
+html,body,#app,.layout,.main,.conversation{min-width:0;max-width:100%;width:100%}
+.conversation{overflow-x:hidden;overscroll-behavior:contain}
+.messages{width:100%;max-width:800px;min-width:0;margin:0 auto}
+.message{width:100%;min-width:0;max-width:100%;gap:clamp(8px,2vw,13px)}
+.message-body,.message-content{min-width:0;max-width:100%;width:100%}
+.message-content{overflow-wrap:anywhere;word-break:normal;white-space:normal}
+.message-content p,.message-content li,.message-content blockquote,.message-content h1,.message-content h2,.message-content h3{max-width:100%;overflow-wrap:anywhere}
+.message-content pre{display:block;width:100%;max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;white-space:pre;padding:12px;font-size:12px;line-height:1.6}
+.message-content pre code{white-space:pre;overflow-wrap:normal;word-break:normal}
+.message-content img,.generated-image,.message-content video{max-width:100%;height:auto}
+.message-content table{display:block;max-width:100%;width:max-content;min-width:100%;overflow-x:auto;border-collapse:collapse}
+.message-actions{display:flex;flex-wrap:wrap;gap:6px;max-width:100%}
+.message-actions button{max-width:100%;white-space:normal}
+.message-content a{overflow-wrap:anywhere;word-break:break-word}
+.message.assistant-message{animation:nexaReplyIn .38s cubic-bezier(.2,.75,.25,1) both;transform-origin:top center}
+.message.assistant-message .message-content{animation:nexaTextIn .28s ease-out both}
+@keyframes nexaReplyIn{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
+@keyframes nexaTextIn{from{opacity:.55}to{opacity:1}}
+.typing{display:inline-flex;align-items:center;gap:5px;padding:8px 0}
+.typing i{width:6px;height:6px;border-radius:50%;animation:nexaTyping 1s ease-in-out infinite}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes nexaTyping{0%,60%,100%{opacity:.35;transform:translateY(0)}30%{opacity:1;transform:translateY(-5px)}}
+@media(max-width:700px){
+ .conversation{padding:14px 10px!important}
+ .messages{width:100%;max-width:100%}
+ .message{padding:15px 2px;gap:9px}
+ .message-avatar{width:27px;height:27px;flex:0 0 27px}
+ .message-content{font-size:14px;line-height:1.7}
+ .message-content pre{font-size:11px;padding:10px;border-radius:9px}
+ .message-actions{gap:5px}
+ .message-actions button{font-size:11px;padding:6px 8px}
+}
+@media(prefers-reduced-motion:reduce){.message.assistant-message,.message.assistant-message .message-content,.typing i{animation:none!important}}
+body.motion-off .message.assistant-message,body.motion-off .message.assistant-message .message-content,body.motion-off .typing i{animation:none!important}
+
 </style>
 <!-- Nexa AI API uyumluluk paketi: Edge Function v17 sunucuda yayınlandı. -->
   <link rel="manifest" href="./manifest.webmanifest">
