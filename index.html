@@ -443,7 +443,7 @@ function speakAssistant(text,button){
  const synth=window.speechSynthesis;if(!synth||typeof SpeechSynthesisUtterance==="undefined"){alert("Bu cihazda sesli okuma desteklenmiyor.");return;}
  if(synth.speaking){synth.cancel();if(button)button.textContent="🔊 Seslendir";return;}
  const tick=String.fromCharCode(96).repeat(3),codePattern=new RegExp(tick+"[\\s\\S]*?"+tick,"g");
- const clean=String(text||"").replace(codePattern,"Kod bloğu atlandı.").replace(/https?:\\/\\/\\S+/g," bağlantı ").replace(/[#*_>|]/g," ").slice(0,12000);
+ const clean=String(text||"").replace(codePattern,"Kod bloğu atlandı.").replace(/https?:\/\/\S+/g," bağlantı ").replace(/[#*_>|]/g," ").slice(0,12000);
  if(!clean.trim())return;
  const utterance=new SpeechSynthesisUtterance(clean);utterance.lang="tr-TR";utterance.rate=1;utterance.pitch=1;
  const reset=()=>{if(button)button.textContent="🔊 Seslendir";};utterance.onend=reset;utterance.onerror=reset;
