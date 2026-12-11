@@ -1,4 +1,4 @@
-const CACHE_NAME = "turkcpt-github-pages-v1";
+const CACHE_NAME = "turkcpt-github-pages-v2";
 const APP_SHELL = [
   "./",
   "./index.html",
