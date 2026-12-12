@@ -428,6 +428,8 @@ body.motion-off .message.assistant-message,body.motion-off .message.assistant-me
 </head><body><div id="app"></div>
 <script type="module">
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { registerPlugin } from "https://esm.sh/@capacitor/core@7.4.0";
+const NexaDevice = registerPlugin("NexaDevice");
 
 // Nexa AI'nin mevcut Supabase projesi. Publishable key ön yüzde kullanılabilir.
 const SUPABASE_URL = "https://efqkitrrklgyjbmozslk.supabase.co";
@@ -484,7 +486,7 @@ const EXTENSIONS_CATALOG = [
   ]}
 ];
 const loadSavedExt = () => { try { const v = JSON.parse(localStorage.getItem("turkcpt_extensions") || "[]"); return Array.isArray(v) ? v.filter(x => !["chatgpt","claude","canva","github"].includes(String(x).toLowerCase())) : []; } catch { return []; } };
-const state = { user:null, chats:[], activeChat:null, messages:[], busy:false, mode:"auto", imageCache:{}, pendingImage:null, pendingFile:null, extensions:loadSavedExt(), extMeta:(() => { try { return JSON.parse(localStorage.getItem("turkcpt_ext_meta") || "{}"); } catch { return {}; } })() };
+const state = { user:null, chats:[], activeChat:null, messages:[], busy:false, mode:"auto", imageCache:{}, pendingImage:null, pendingFile:null, extensions:loadSavedExt(), voiceBusy:false, extMeta:(() => { try { return JSON.parse(localStorage.getItem("turkcpt_ext_meta") || "{}"); } catch { return {}; } })() };
 const $ = s => document.querySelector(s);
 const appEl = $("#app");
 function escapeHtml(v="") { return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
@@ -523,6 +525,143 @@ function speakAssistant(text,button){
  const utterance=new SpeechSynthesisUtterance(clean);utterance.lang="tr-TR";utterance.rate=1;utterance.pitch=1;
  const reset=()=>{if(button)button.textContent="🔊 Seslendir";};utterance.onend=reset;utterance.onerror=reset;
  synth.cancel();synth.speak(utterance);if(button)button.textContent="⏹ Durdur";
+}
+let nexaVoiceOverlay = null;
+function showNexaVoice(status, paused=false) {
+  if (!nexaVoiceOverlay) {
+    nexaVoiceOverlay = document.createElement("div");
+    nexaVoiceOverlay.className = "nexa-voice-overlay";
+    nexaVoiceOverlay.innerHTML = '<section class="nexa-voice-card" role="dialog" aria-modal="true" aria-label="Nexa sesli asistan"><div class="nexa-voice-orb"></div><h3>Nexa AI</h3><p id="nexa-voice-status" aria-live="polite"></p><button type="button" class="nexa-voice-cancel">İptal</button></section>';
+    nexaVoiceOverlay.querySelector(".nexa-voice-cancel").onclick = async () => {
+      try { await NexaDevice.stopListening(); } catch {}
+      closeNexaVoice();
+    };
+    nexaVoiceOverlay.onclick = e => { if (e.target === nexaVoiceOverlay) closeNexaVoice(); };
+    document.body.appendChild(nexaVoiceOverlay);
+  }
+  const statusEl = nexaVoiceOverlay.querySelector("#nexa-voice-status");
+  if (statusEl) statusEl.textContent = status;
+  nexaVoiceOverlay.querySelector(".nexa-voice-orb")?.classList.toggle("paused", paused);
+}
+function closeNexaVoice() {
+  nexaVoiceOverlay?.remove();
+  nexaVoiceOverlay = null;
+}
+async function speakNexa(text) {
+  const clean = String(text || "").replace(/\x60[\s\S]*?\x60/g, "Kod bloğu atlandı.").slice(0, 12000);
+  if (!clean.trim()) return;
+  try { await NexaDevice.speak({ text: clean }); }
+  catch { speakAssistant(clean); }
+}
+function listenInBrowser() {
+  return new Promise((resolve, reject) => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { reject(new Error("Bu sürümde yerel ses tanıma kullanılamıyor. Güncel Nexa AI APK'sını yükle.")); return; }
+    const rec = new SR();
+    rec.lang = "tr-TR";
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    rec.onresult = e => resolve(e.results?.[0]?.[0]?.transcript || "");
+    rec.onerror = e => reject(new Error(e.error === "not-allowed" ? "Mikrofon izni verilmedi." : "Ses tanıma başarısız oldu."));
+    try { rec.start(); } catch (err) { reject(err); }
+  });
+}
+function parseNexaDeviceCommand(spoken) {
+  const text = String(spoken || "").trim();
+  const lower = text.toLocaleLowerCase("tr-TR");
+  if (/\b(sesi|ses)\s*(azalt|kıs|düşür)\b/i.test(lower) || /sesini kıs/i.test(lower)) return { type: "volume", direction: "down" };
+  if (/\b(sesi|ses)\s*(artır|yükselt|aç)\b/i.test(lower) || /sesini aç/i.test(lower)) return { type: "volume", direction: "up" };
+  if (/\b(mesaj|sms)\b/i.test(lower) && /\b(yaz|gönder|oluştur)\b/i.test(lower)) {
+    const numberMatch = text.match(/\+?\d[\d\s().-]{6,}\d/);
+    const number = numberMatch ? numberMatch[0].replace(/[^0-9+]/g, "") : "";
+    let body = "";
+    const explicit = text.match(/(?:şunu yaz|mesaj(?:ı)?\s*[:,-]|sms\s*[:,-])\s*(.+)$/i);
+    if (explicit) body = explicit[1].trim();
+    else if (numberMatch) body = text.slice((numberMatch.index || 0) + numberMatch[0].length).replace(/^\s*[:,-]?\s*/, "").trim();
+    return { type: "sms", number, body };
+  }
+  if (/\b(ara|telefon et|aramayı başlat)\b/i.test(lower)) {
+    const numberMatch = text.match(/\+?\d[\d\s().-]{6,}\d/);
+    return { type: "call", number: numberMatch ? numberMatch[0].replace(/[^0-9+]/g, "") : "" };
+  }
+  const apps = [
+    { names: ["youtube"], label: "YouTube", packageName: "com.google.android.youtube" },
+    { names: ["whatsapp", "whats app"], label: "WhatsApp", packageName: "com.whatsapp" },
+    { names: ["instagram"], label: "Instagram", packageName: "com.instagram.android" },
+    { names: ["chrome", "google chrome"], label: "Chrome", packageName: "com.android.chrome" },
+    { names: ["spotify"], label: "Spotify", packageName: "com.spotify.music" },
+    { names: ["haritalar", "google maps", "maps"], label: "Haritalar", packageName: "com.google.android.apps.maps" },
+    { names: ["capcut", "cap cut"], label: "CapCut", packageName: "com.lemon.lvoverseas" },
+    { names: ["inshot"], label: "InShot", packageName: "com.camerasideas.instashot" },
+    { names: ["ayarlar", "settings"], label: "Ayarlar", packageName: "com.android.settings" }
+  ];
+  if (/(aç|başlat|çalıştır|gir|göster)/i.test(lower)) {
+    const app = apps.find(item => item.names.some(name => lower.includes(name)));
+    if (app) return { type: "app", ...app };
+  }
+  return null;
+}
+async function runNexaDeviceCommand(action) {
+  if (action.type === "app") {
+    await NexaDevice.openApp({ packageName: action.packageName });
+    await speakNexa(action.label + " açılıyor.");
+    return;
+  }
+  if (action.type === "volume") {
+    await NexaDevice.adjustVolume({ direction: action.direction });
+    await speakNexa(action.direction === "up" ? "Ses düzeyini artırdım." : "Ses düzeyini azalttım.");
+    return;
+  }
+  if (action.type === "call") {
+    const target = action.number || "seçtiğin kişi";
+    if (!confirm((action.number ? target + " numarası" : "Telefon rehberinden seçeceğin kişi") + " için arama ekranını açayım mı? Nexa doğrudan arama başlatmayacak.")) return;
+    await NexaDevice.openDialer({ number: action.number });
+    await speakNexa("Telefon arama ekranını açtım. Aramayı sen başlatabilirsin.");
+    return;
+  }
+  if (action.type === "sms") {
+    const preview = action.body ? "\n\nMesaj: " + action.body : "\n\nMesajı mesaj uygulamasında sen yazabilirsin.";
+    if (!confirm((action.number ? action.number + " numarasına" : "Seçeceğin kişiye") + " mesaj hazırlayayım mı?" + preview + "\n\nMesaj gönderilmeden önce telefonunda kontrol edilecek.")) return;
+    await NexaDevice.composeSms({ number: action.number, body: action.body });
+    await speakNexa("Mesaj uygulamasını açtım. Göndermeden önce kontrol edebilirsin.");
+  }
+}
+async function startNexaVoice() {
+  if (state.voiceBusy || state.busy) return;
+  state.voiceBusy = true;
+  const mic = $("#voice-input");
+  mic?.classList.add("recording");
+  if (mic) mic.disabled = true;
+  showNexaVoice("Dinliyorum. Komutunu söyle.");
+  try {
+    let spoken = "";
+    try {
+      const result = await NexaDevice.listen();
+      spoken = result?.text || "";
+    } catch (nativeError) {
+      if (window.Capacitor?.isNativePlatform?.()) throw nativeError;
+      spoken = await listenInBrowser();
+    }
+    if (!spoken.trim()) throw new Error("Söylediğini anlayamadım. Tekrar deneyebilirsin.");
+    showNexaVoice("Anladım: “" + spoken + "”");
+    const action = parseNexaDeviceCommand(spoken);
+    if (action) {
+      await runNexaDeviceCommand(action);
+      closeNexaVoice();
+    } else {
+      closeNexaVoice();
+      $("#prompt").value = spoken;
+      await sendMessage(null, { speak: true });
+    }
+  } catch (err) {
+    showNexaVoice(err?.message || "Sesli komut tamamlanamadı.", true);
+    await speakNexa(err?.message || "Sesli komut tamamlanamadı.");
+    setTimeout(() => closeNexaVoice(), 1800);
+  } finally {
+    state.voiceBusy = false;
+    mic?.classList.remove("recording");
+    if (mic) mic.disabled = false;
+  }
 }
 function bindCopyActions(){const el=$("#conversation");if(!el)return;el.onclick=e=>{const sp=e.target.closest(".speak-btn");if(sp){const msg=state.messages.find(m=>String(m.id)===sp.dataset.messageId);if(msg)speakAssistant(msg.content||"",sp);return;}const sm=e.target.closest(".sum-btn");if(sm){if(!state.busy){const prev=state.mode;setMode("chat");$("#prompt").value="Yukarıdaki yanıtı kısa, net ve maddeli şekilde özetle.";$("#composer").requestSubmit();setMode(prev);}return;}const rn=e.target.closest(".run-code-btn");if(rn){runCode(rn.closest(".code-toolbar").previousElementSibling);return;}const dl=e.target.closest(".dl-btn");if(dl){const m=state.messages.find(x=>String(x.id)===dl.dataset.messageId);const src=state.imageCache[m?.id]||m?.content;if(src)downloadImage(src).catch(()=>alert("Görsel indirilemedi. Görsele uzun basıp kaydetmeyi dene."));return;}const editBtn=e.target.closest(".edit-code-btn");if(editBtn){openCodeEditor(editBtn.closest(".code-toolbar").previousElementSibling);return;}const fileBtn=e.target.closest(".download-code-btn");if(fileBtn){const pre=fileBtn.closest(".code-toolbar")?.previousElementSibling;const code=pre?.querySelector("code")?.textContent||"";downloadCodeFile(code,pre?.dataset.lang||"");return;}const codeBtn=e.target.closest(".copy-code-btn");if(codeBtn){const code=codeBtn.closest("pre")?.querySelector("code")?.innerText||"";copyToClipboard(code,codeBtn);return;}const saveBtn=e.target.closest(".save-library-btn");if(saveBtn){const msg=state.messages.find(m=>String(m.id)===saveBtn.dataset.messageId);if(msg)saveToLibrary(msg);return;}const msgBtn=e.target.closest(".copy-btn");if(msgBtn){const msg=state.messages.find(m=>String(m.id)===msgBtn.dataset.messageId);if(msg)copyToClipboard(msg.content||"",msgBtn);}};}
 function readImageFile(file){return new Promise((resolve,reject)=>{if(!file||!/^image\/(png|jpeg|webp)$/i.test(file.type)){reject(new Error("PNG, JPG veya WEBP görsel seçmelisin."));return;}if(file.size>8*1024*1024){reject(new Error("Görsel en fazla 8 MB olabilir."));return;}const reader=new FileReader();reader.onload=()=>resolve({name:file.name,mimeType:file.type,dataUrl:String(reader.result)});reader.onerror=()=>reject(new Error("Görsel okunamadı."));reader.readAsDataURL(file);});}
@@ -603,6 +742,18 @@ body[data-theme="light"] .ext-conn-label{color:#444}
 .workspace-empty{padding:24px 12px;text-align:center;color:var(--tc-muted,#999);border:1px dashed var(--tc-border,#333);border-radius:12px;font-size:13px}
 body.motion-off *,body.motion-off *::before,body.motion-off *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 @media(max-width:700px){.workspace-card{padding:16px;max-height:88dvh}.workspace-item{align-items:flex-start}.workspace-item button{min-height:40px}}
+
+.nexa-voice-overlay{position:fixed;inset:0;z-index:10050;background:rgba(0,0,0,.78);backdrop-filter:blur(12px);display:flex;align-items:center;justify-content:center;padding:22px}
+.nexa-voice-card{width:min(100%,390px);border:1px solid var(--border);border-radius:24px;background:var(--panel);padding:28px 22px;text-align:center;box-shadow:0 24px 80px #0008}
+.nexa-voice-orb{width:112px;height:112px;border-radius:50%;margin:8px auto 22px;background:radial-gradient(circle at 35% 30%,#ff8790,#e32636 48%,#74121c 100%);box-shadow:0 0 0 12px #e3263622,0 0 55px #e3263666;animation:nexaVoicePulse 1.5s ease-in-out infinite}
+.nexa-voice-orb.paused{animation:none;opacity:.65}
+.nexa-voice-card h3{margin:0 0 8px;font-size:21px}
+.nexa-voice-card p{color:var(--muted);font-size:14px;line-height:1.55;min-height:42px}
+.nexa-voice-cancel{min-height:44px;padding:10px 22px;border:1px solid var(--border);border-radius:12px;background:transparent;color:var(--text);font-weight:700}
+.voice-input.recording{background:#e32636!important;color:#fff!important;animation:nexaVoicePulse 1.2s infinite}
+@keyframes nexaVoicePulse{0%,100%{transform:scale(1);box-shadow:0 0 0 10px #e3263620,0 0 34px #e3263655}50%{transform:scale(1.07);box-shadow:0 0 0 18px #e3263610,0 0 54px #e3263680}}
+@media(prefers-reduced-motion:reduce){.nexa-voice-orb,.voice-input.recording{animation:none}}
+
 </style><pre id="o"></pre><script>const o=document.getElementById("o"),f=a=>a.map(x=>{try{return typeof x==="object"?JSON.stringify(x):String(x)}catch(e){return String(x)}}).join(" ");console.log=(...a)=>{o.textContent+=f(a)+"\\n"};console.warn=console.log;console.error=(...a)=>{o.textContent+="✖ "+f(a)+"\\n"};window.onerror=(m,s,l)=>{o.textContent+="✖ "+m+" (satır "+l+")\\n"};try{${code.replace(/<\/script/gi,"<\\/script")}}catch(e){o.textContent+="✖ "+e.message+"\\n"}<\/script>`;
   const m=document.createElement("div");m.className="run-modal";m.innerHTML='<header><b>▶ Çalıştırma (izole güvenli alan)</b><button type="button" class="copy-code-btn close-run">Kapat ✕</button></header>';
   const fr=document.createElement("iframe");fr.setAttribute("sandbox","allow-scripts");fr.srcdoc=doc;m.appendChild(fr);m.querySelector(".close-run").onclick=()=>m.remove();document.body.appendChild(m);
@@ -729,7 +880,7 @@ function renderShell(){
  $("#pick-photo").onclick=()=>{plusMenu.classList.add("hidden");plusBtn.setAttribute("aria-expanded","false");$("#image-upload").click();};
  $("#pick-file").onclick=()=>{plusMenu.classList.add("hidden");plusBtn.setAttribute("aria-expanded","false");$("#file-upload").click();};
  $("#pick-extensions").onclick=()=>{plusMenu.classList.add("hidden");plusBtn.setAttribute("aria-expanded","false");openExtensionsModal();};
- $("#voice-input").onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){alert("Bu WebView mikrofonla yazmayı desteklemiyor. Chrome üzerinden deneyebilirsin.");return;}const rec=new SR();rec.lang="tr-TR";rec.interimResults=false;rec.maxAlternatives=1;const mic=$("#voice-input");mic.classList.add("recording");rec.onresult=e=>{const spoken=e.results?.[0]?.[0]?.transcript||"";const p=$("#prompt");p.value=(p.value?p.value+" ":"")+spoken;p.focus();};rec.onerror=e=>{alert(e.error==="not-allowed"?"Mikrofon izni verilmedi. Uygulama ayarlarından mikrofon iznini aç.":"Ses tanıma hatası: "+e.error);};rec.onend=()=>mic.classList.remove("recording");try{rec.start();}catch(err){mic.classList.remove("recording");alert("Mikrofon başlatılamadı.");}};
+ $("#voice-input").onclick=()=>startNexaVoice();$("#voice-input").title="Nexa ile konuş";$("#voice-input").setAttribute("aria-label","Nexa ile konuş");
 
  document.addEventListener("click",e=>{if(!e.target.closest("#plus-wrap")){plusMenu.classList.add("hidden");plusBtn.setAttribute("aria-expanded","false");}});
  $("#image-upload").addEventListener("change",async e=>{try{state.pendingImage=await readImageFile(e.target.files?.[0]);updateImagePreview();}catch(err){alert(err.message);e.target.value="";}});
@@ -894,8 +1045,8 @@ async function loadMessages(){if(!state.activeChat){state.messages=[];renderMess
 function renderMessages(){const el=$("#conversation");if(!el)return;if(!state.messages.length){showWelcome();return;}el.innerHTML=`<div class="messages">${state.messages.map(m=>{if(m.id==="live")return liveHtml(m);const isImage=(m.content||"").startsWith("data:image/");const attached=state.imageCache[m.id];const body=isImage?`<img class="generated-image" src="${escapeHtml(state.imageCache[m.id]||m.content)}" alt="Nexa AI tarafından oluşturulan görsel" loading="lazy">`:`${formatText(m.content||"")}${attached?`<img class="generated-image" src="${escapeHtml(attached)}" alt="Mesaja eklenen görsel" loading="lazy">`:""}`;const actions=m.role==="assistant"&&isImage?`<div class="message-actions"><button type="button" class="dl-btn" data-message-id="${escapeHtml(String(m.id))}">⬇ Görseli indir</button></div>`:m.role==="assistant"&&!isImage?`<div class="message-actions"><button type="button" class="copy-btn" data-message-id="${escapeHtml(String(m.id))}">Kopyala</button><button type="button" class="speak-btn" data-message-id="${escapeHtml(String(m.id))}">🔊 Seslendir</button><button type="button" class="save-library-btn" data-message-id="${escapeHtml(String(m.id))}">＋ Kitaplığa kaydet</button><button type="button" class="dl-btn sum-btn">✂ Özetle</button></div>`:"";return `<article class="message ${m.role==="user"?"user-message":"assistant-message"}" data-message-id="${escapeHtml(String(m.id))}"><div class="message-avatar">${m.role==="user"?"SEN":"✦"}</div><div class="message-body"><b>${m.role==="user"?"Sen":"Nexa AI"}</b><div class="message-content">${body}</div>${actions}</div></article>`;}).join("")}</div>`;el.scrollTop=el.scrollHeight;bindCopyActions();el.querySelectorAll(".message-content pre").forEach(pre=>{if(pre.querySelector(".copy-code-btn"))return;const btn=document.createElement("button");btn.type="button";btn.className="copy-code-btn";btn.textContent="Kodu kopyala";const wrap=document.createElement("div");wrap.className="code-toolbar";const edit=document.createElement("button");edit.type="button";edit.className="copy-code-btn edit-code-btn";edit.textContent="✎ Düzenle";wrap.appendChild(edit);wrap.appendChild(btn);const fileInfo=codeFileInfo(pre.dataset.lang||"");const dl=document.createElement("button");dl.type="button";dl.className="copy-code-btn download-code-btn";dl.textContent=`⬇ .${fileInfo[0]} indir`;wrap.appendChild(dl);if(/^(html|javascript|js|css)$/i.test(pre.dataset.lang||"")){const r=document.createElement("button");r.type="button";r.className="copy-code-btn run-code-btn";r.textContent="▶ Çalıştır";wrap.insertBefore(r,btn);}pre.insertAdjacentElement("afterend",wrap);});}
 
 async function saveMessage(role,content,mode){const {data,error}=await supabase.from("turkcpt_messages").insert({chat_id:state.activeChat,user_id:state.user.id,role,content,mode}).select().single();if(error)throw error;state.messages.push(data);return data;}
-async function sendMessage(e){
- e.preventDefault();const input=$("#prompt"),text=input.value.trim(),selectedImage=state.pendingImage,selectedFile=state.pendingFile;if((!text&&!selectedImage&&!selectedFile)||state.busy)return;
+async function sendMessage(e, options={}){
+ if(e&&typeof e.preventDefault==="function")e.preventDefault();const input=$("#prompt"),text=input.value.trim(),selectedImage=state.pendingImage,selectedFile=state.pendingFile;if((!text&&!selectedImage&&!selectedFile)||state.busy)return;
  const commandColorize=/^\/colorize4k\b/i.test(text);const commandImagine=/^\/imagine\b/i.test(text);
  if(commandColorize&&!selectedImage){alert("/colorize4k için önce 'Görsel ekle' düğmesinden bir fotoğraf yükle.");return;}
  if(commandImagine&&!text.replace(/^\/imagine\s*/i,"").trim()){alert("/imagine komutundan sonra nasıl bir görsel istediğini yaz.");return;}
@@ -908,6 +1059,7 @@ async function sendMessage(e){
  else if(selectedImage)prompt=`Ekli görseli incele ve kullanıcının isteğini görselin içeriğine dayanarak yanıtla: ${prompt||"Bu görselde ne olduğunu açıkla."}`;
  if(selectedFile&&selectedFile.kind==="text"){prompt=`[Ekli dosya: ${selectedFile.name}]\n\`\`\`\n${selectedFile.textContent}\n\`\`\`\n\n${prompt||"Bu dosyayı incele ve özetle."}`;}
  else if(selectedFile&&selectedFile.kind==="pdf"&&!prompt){prompt="Bu PDF dosyasını incele ve özetle.";}
+ let voiceAnswer="";
  try{
   const savedText=(text||(selectedImage?(commandColorize?"/colorize4k":"/imagine"):""))+(selectedImage?`${text?"\n\n":""}[Ekli görsel: ${selectedImage.name}]`:"")+(selectedFile?`${text||selectedImage?"\n\n":""}[Ekli dosya: ${selectedFile.name}]`:"");
   const userMsg=await saveMessage("user",savedText,mode);if(selectedImage)state.imageCache[userMsg.id]=selectedImage.dataUrl;
@@ -935,7 +1087,7 @@ async function sendMessage(e){
     const pngUrl=await generateLocalCard(finalPrompt,aspectVal,live);
     state.messages=state.messages.filter(m=>m!==live);
     const msg=await saveMessage("assistant",pngUrl,"image");
-    state.imageCache[msg.id]=pngUrl;
+    state.imageCache[msg.id]=pngUrl;voiceAnswer="İnfografik hazır.";
   }else if(mode==="image"){
     let imageData="";
     try{
@@ -951,15 +1103,15 @@ async function sendMessage(e){
     }
     state.messages=state.messages.filter(m=>m!==live);
     const msg=await saveMessage("assistant",imageData,"image");
-    state.imageCache[msg.id]=imageData;
+    state.imageCache[msg.id]=imageData;voiceAnswer="Görsel hazır.";
   }else{
     const data=await callAssistant({prompt:finalPrompt,mode:finalMode,extensions:state.extensions,history,image,aspect:aspectVal},live);
     state.messages=state.messages.filter(m=>m!==live);
-    let answer=data?.answer||"Yanıt oluşturulamadı.";if(Array.isArray(data.sources)&&data.sources.length){answer+="\n\nKaynaklar:\n"+data.sources.map(s=>`${s.title}: ${s.url}`).join("\n");}await saveMessage("assistant",answer,mode);
+    let answer=data?.answer||"Yanıt oluşturulamadı.";if(Array.isArray(data.sources)&&data.sources.length){answer+="\n\nKaynaklar:\n"+data.sources.map(s=>`${s.title}: ${s.url}`).join("\n");}voiceAnswer=answer;await saveMessage("assistant",answer,mode);
   }
-  renderMessages();await loadChats();
- }catch(err){state.messages=state.messages.filter(m=>m.id!=="live");const message=await detailedFunctionError(err);try{await saveMessage("assistant",`Bir sorun oluştu: ${message}`,mode);}catch{}renderMessages();}
- finally{state.busy=false;$("#send").disabled=false;input.focus();}
+  renderMessages();await loadChats();if(options.speak&&voiceAnswer)await speakNexa(voiceAnswer);
+ }catch(err){state.messages=state.messages.filter(m=>m.id!=="live");const message=await detailedFunctionError(err);try{await saveMessage("assistant",`Bir sorun oluştu: ${message}`,mode);}catch{}renderMessages();if(options.speak)await speakNexa("Bir sorun oluştu: "+message);}
+ finally{state.busy=false;$("#send").disabled=false;if(!options.speak)input.focus();}
 }
 
 supabase.auth.onAuthStateChange((_event,session)=>{state.user=session?.user||null;if(state.user){state.activeChat=null;state.messages=[];renderShell();}else{state.activeChat=null;state.chats=[];state.messages=[];showAuth();}});
