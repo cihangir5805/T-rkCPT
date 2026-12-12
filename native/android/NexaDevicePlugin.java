@@ -54,7 +54,7 @@ public class NexaDevicePlugin extends Plugin {
     }
 
     private void startListening(PluginCall call) {
-        stopRecognizer(false);
+        stopRecognizer(true);
         try {
             pendingListenCall = call;
             recognizer = SpeechRecognizer.createSpeechRecognizer(getContext());
@@ -145,7 +145,7 @@ public class NexaDevicePlugin extends Plugin {
             getContext().startActivity(intent);
             call.resolve();
         } catch (Exception ex) {
-            call.reject("Telefon uygulaması açılamadı.", ex);
+            call.reject("Telefon uygulaması açılamadı: " + ex.getMessage());
         }
     }
 
@@ -164,7 +164,7 @@ public class NexaDevicePlugin extends Plugin {
             getContext().startActivity(intent);
             call.resolve();
         } catch (Exception ex) {
-            call.reject("Mesaj uygulaması açılamadı.", ex);
+            call.reject("Mesaj uygulaması açılamadı: " + ex.getMessage());
         }
     }
 
@@ -199,7 +199,7 @@ public class NexaDevicePlugin extends Plugin {
             getContext().startActivity(intent);
             call.resolve();
         } catch (Exception ex) {
-            call.reject("Uygulama açılamadı.", ex);
+            call.reject("Uygulama açılamadı: " + ex.getMessage());
         }
     }
 
@@ -214,7 +214,7 @@ public class NexaDevicePlugin extends Plugin {
             audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, adjustment, AudioManager.FLAG_SHOW_UI);
             call.resolve();
         } catch (Exception ex) {
-            call.reject("Ses düzeyi değiştirilemedi.", ex);
+            call.reject("Ses düzeyi değiştirilemedi: " + ex.getMessage());
         }
     }
 }
