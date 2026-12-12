@@ -138,6 +138,54 @@ jobs:
       - name: Add Android platform
         run: npx cap add android
 
+      - name: Install Nexa native Android bridge
+        run: |
+          set -e
+          JAVA_DIR="android/app/src/main/java/com/turkcpt/app"
+          mkdir -p "$JAVA_DIR"
+          cp native/android/NexaDevicePlugin.java "$JAVA_DIR/NexaDevicePlugin.java"
+          cat > "$JAVA_DIR/MainActivity.java" <<'JAVA'
+          package com.turkcpt.app;
+
+          import android.os.Bundle;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  registerPlugin(NexaDevicePlugin.class);
+                  super.onCreate(savedInstanceState);
+              }
+          }
+          JAVA
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text(encoding="utf-8")
+          permission = '    <uses-permission android:name="android.permission.RECORD_AUDIO" />'
+          if "android.permission.RECORD_AUDIO" not in s:
+              pos = s.find(">")
+              if pos < 0:
+                  raise SystemExit("AndroidManifest.xml root element not found")
+              s = s[:pos + 1] + "\n" + permission + s[pos + 1:]
+          queries = """    <queries>
+                  <intent>
+                      <action android:name="android.intent.action.MAIN" />
+                      <category android:name="android.intent.category.LAUNCHER" />
+                  </intent>
+              </queries>
+          """
+          if "<queries>" not in s:
+              marker = "    <application"
+              if marker not in s:
+                  raise SystemExit("AndroidManifest.xml application element not found")
+              s = s.replace(marker, queries + marker, 1)
+          p.write_text(s, encoding="utf-8")
+          print("Registered NexaDevice, microphone permission and app-launch visibility.")
+          PY
+          test -s "$JAVA_DIR/NexaDevicePlugin.java"
+          grep -q 'registerPlugin(NexaDevicePlugin.class)' "$JAVA_DIR/MainActivity.java"
+
       - name: Generate Android icons
         run: npx capacitor-assets generate --android
 
