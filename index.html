@@ -900,11 +900,12 @@ async function sendMessage(e){
  if(commandColorize&&!selectedImage){alert("/colorize4k için önce 'Görsel ekle' düğmesinden bir fotoğraf yükle.");return;}
  if(commandImagine&&!text.replace(/^\/imagine\s*/i,"").trim()){alert("/imagine komutundan sonra nasıl bir görsel istediğini yaz.");return;}
  try{if(!state.activeChat)await createChat();}catch(err){alert(friendlyError(err));return;}
- state.busy=true;$("#send").disabled=true;input.value="";const mode=(selectedImage||commandImagine||commandColorize)?"image":detectMode(text);
+ state.busy=true;$("#send").disabled=true;input.value="";const detectedMode=detectMode(text);const wantsImageOutput=commandImagine||commandColorize||detectedMode==="image"||(!!selectedImage&&/(renklendir|boya|görseli düzenle|fotoğrafı düzenle|görüntüyü iyileştir|fotoğrafı iyileştir|netleştir|keskinleştir|arka planı değiştir)/i.test(text));const mode=wantsImageOutput?"image":detectedMode;
  let prompt=text.replace(/^\/(?:colorize4k|imagine)\s*/i,"").trim();
  if(commandColorize)prompt=`Ekli görseli profesyonel biçimde renklendir, soluk ve solmuş renkleri doğal hale getir, netliği ve ince detayları iyileştir. Özgün kişinin/nesnenin kimliğini, yüzünü, şeklini, kompozisyonunu ve önemli ayrıntılarını koru. Yapay görünüm oluşturma. Talimat: ${prompt||"Doğal renklerle iyileştir."}`;
- else if(selectedImage)prompt=`Ekli görseli kullanarak şu isteği uygula. Özgün konuyu ve önemli ayrıntıları koru: ${prompt||"Görseli doğal ve kaliteli şekilde iyileştir."}`;
  else if(commandImagine)prompt=`Aşağıdaki tarife göre yeni, yüksek kaliteli bir görsel oluştur. İstenmedikçe görselin içine yazı ekleme: ${prompt}`;
+ else if(selectedImage&&mode==="image")prompt=`Ekli görseli düzenle ve kullanıcının isteğini uygula. Özgün konuyu, kimliği, kompozisyonu ve önemli ayrıntıları koru: ${prompt||"Görseli doğal ve kaliteli şekilde iyileştir."}`;
+ else if(selectedImage)prompt=`Ekli görseli incele ve kullanıcının isteğini görselin içeriğine dayanarak yanıtla: ${prompt||"Bu görselde ne olduğunu açıkla."}`;
  if(selectedFile&&selectedFile.kind==="text"){prompt=`[Ekli dosya: ${selectedFile.name}]\n\`\`\`\n${selectedFile.textContent}\n\`\`\`\n\n${prompt||"Bu dosyayı incele ve özetle."}`;}
  else if(selectedFile&&selectedFile.kind==="pdf"&&!prompt){prompt="Bu PDF dosyasını incele ve özetle.";}
  try{
