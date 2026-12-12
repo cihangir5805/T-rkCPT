@@ -9,6 +9,8 @@ import android.os.Bundle;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -20,6 +22,7 @@ import com.getcapacitor.annotation.PermissionCallback;
 
 import java.util.ArrayList;
 import java.util.Locale;
+import java.util.UUID;
 
 @CapacitorPlugin(
     name = "NexaDevice",
@@ -30,6 +33,7 @@ import java.util.Locale;
 public class NexaDevicePlugin extends Plugin {
     private SpeechRecognizer recognizer;
     private PluginCall pendingListenCall;
+    private TextToSpeech textToSpeech;
 
     @PluginMethod
     public void listen(PluginCall call) {
@@ -131,6 +135,69 @@ public class NexaDevicePlugin extends Plugin {
             PluginCall active = pendingListenCall;
             pendingListenCall = null;
             active.reject("Ses dinleme kullanıcı tarafından durduruldu.");
+        }
+    }
+
+    @PluginMethod
+    public void speak(PluginCall call) {
+        String text = call.getString("text", "");
+        if (text == null || text.trim().isEmpty()) {
+            call.reject("Seslendirilecek metin boş.");
+            return;
+        }
+        if (text.length() > 12000) text = text.substring(0, 12000);
+        final String content = text;
+        try {
+            if (textToSpeech == null) {
+                textToSpeech = new TextToSpeech(getContext(), status -> {
+                    if (status == TextToSpeech.SUCCESS) {
+                        speakText(call, content);
+                    } else {
+                        call.reject("Android Türkçe ses motoru başlatılamadı.");
+                    }
+                });
+            } else {
+                speakText(call, content);
+            }
+        } catch (Exception ex) {
+            call.reject("Sesli yanıt başlatılamadı: " + ex.getMessage());
+        }
+    }
+
+    private void speakText(PluginCall call, String content) {
+        if (textToSpeech == null) {
+            call.reject("Android ses motoru hazır değil.");
+            return;
+        }
+        try {
+            int language = textToSpeech.setLanguage(new Locale("tr", "TR"));
+            if (language == TextToSpeech.LANG_MISSING_DATA || language == TextToSpeech.LANG_NOT_SUPPORTED) {
+                textToSpeech.setLanguage(Locale.getDefault());
+            }
+            String utteranceId = UUID.randomUUID().toString();
+            textToSpeech.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override public void onStart(String id) {}
+                @Override public void onDone(String id) {
+                    if (utteranceId.equals(id)) call.resolve();
+                }
+                @Override public void onError(String id) {
+                    if (utteranceId.equals(id)) call.reject("Sesli yanıt okunamadı.");
+                }
+            });
+            int result = textToSpeech.speak(content, TextToSpeech.QUEUE_FLUSH, null, utteranceId);
+            if (result == TextToSpeech.ERROR) call.reject("Ses motoru metni okuyamadı.");
+        } catch (Exception ex) {
+            call.reject("Sesli yanıt hatası: " + ex.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void stopSpeaking(PluginCall call) {
+        try {
+            if (textToSpeech != null) textToSpeech.stop();
+            call.resolve();
+        } catch (Exception ex) {
+            call.reject("Sesli yanıt durdurulamadı: " + ex.getMessage());
         }
     }
 
