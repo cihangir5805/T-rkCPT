@@ -486,7 +486,7 @@ const EXTENSIONS_CATALOG = [
   ]}
 ];
 const loadSavedExt = () => { try { const v = JSON.parse(localStorage.getItem("turkcpt_extensions") || "[]"); return Array.isArray(v) ? v.filter(x => !["chatgpt","claude","canva","github"].includes(String(x).toLowerCase())) : []; } catch { return []; } };
-const state = { user:null, chats:[], activeChat:null, messages:[], busy:false, mode:"auto", imageCache:{}, pendingImage:null, pendingFile:null, extensions:loadSavedExt(), voiceBusy:false, extMeta:(() => { try { return JSON.parse(localStorage.getItem("turkcpt_ext_meta") || "{}"); } catch { return {}; } })() };
+const state = { user:null, chats:[], activeChat:null, messages:[], busy:false, mode:"auto", imageCache:{}, pendingImage:null, pendingFile:null, extensions:loadSavedExt(), voiceBusy:false, voiceCancelled:false, extMeta:(() => { try { return JSON.parse(localStorage.getItem("turkcpt_ext_meta") || "{}"); } catch { return {}; } })() };
 const $ = s => document.querySelector(s);
 const appEl = $("#app");
 function escapeHtml(v="") { return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
@@ -533,10 +533,11 @@ function showNexaVoice(status, paused=false) {
     nexaVoiceOverlay.className = "nexa-voice-overlay";
     nexaVoiceOverlay.innerHTML = '<section class="nexa-voice-card" role="dialog" aria-modal="true" aria-label="Nexa sesli asistan"><div class="nexa-voice-orb"></div><h3>Nexa AI</h3><p id="nexa-voice-status" aria-live="polite"></p><button type="button" class="nexa-voice-cancel">İptal</button></section>';
     nexaVoiceOverlay.querySelector(".nexa-voice-cancel").onclick = async () => {
+      state.voiceCancelled = true;
       try { await NexaDevice.stopListening(); } catch {}
       closeNexaVoice();
     };
-    nexaVoiceOverlay.onclick = e => { if (e.target === nexaVoiceOverlay) closeNexaVoice(); };
+    nexaVoiceOverlay.onclick = async e => { if (e.target === nexaVoiceOverlay) { state.voiceCancelled = true; try { await NexaDevice.stopListening(); } catch {} closeNexaVoice(); } };
     document.body.appendChild(nexaVoiceOverlay);
   }
   const statusEl = nexaVoiceOverlay.querySelector("#nexa-voice-status");
@@ -629,6 +630,7 @@ async function runNexaDeviceCommand(action) {
 async function startNexaVoice() {
   if (state.voiceBusy || state.busy) return;
   state.voiceBusy = true;
+  state.voiceCancelled = false;
   const mic = $("#voice-input");
   mic?.classList.add("recording");
   if (mic) mic.disabled = true;
@@ -654,11 +656,14 @@ async function startNexaVoice() {
       await sendMessage(null, { speak: true });
     }
   } catch (err) {
-    showNexaVoice(err?.message || "Sesli komut tamamlanamadı.", true);
-    await speakNexa(err?.message || "Sesli komut tamamlanamadı.");
-    setTimeout(() => closeNexaVoice(), 1800);
+    if (!state.voiceCancelled) {
+      showNexaVoice(err?.message || "Sesli komut tamamlanamadı.", true);
+      await speakNexa(err?.message || "Sesli komut tamamlanamadı.");
+      setTimeout(() => closeNexaVoice(), 1800);
+    }
   } finally {
     state.voiceBusy = false;
+    state.voiceCancelled = false;
     mic?.classList.remove("recording");
     if (mic) mic.disabled = false;
   }
